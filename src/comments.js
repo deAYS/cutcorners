@@ -1,5 +1,6 @@
 const STYLES = {
   slash: { line: ['//'], block: [['/*', '*/']] },
+  rust: { line: ['//'], block: [['/*', '*/']], lifetimes: true },
   hash: { line: ['#'], block: [] },
   python: { line: ['#'], block: [], triple: true },
   dash: { line: ['--'], block: [] },
@@ -16,7 +17,8 @@ const STYLES = {
 
 const EXTENSIONS = {
   slash:
-    'js jsx ts tsx mjs cjs mts cts java kt kts scala go rs c h cc cpp cxx hpp hh cs swift dart groovy zig m mm',
+    'js jsx ts tsx mjs cjs mts cts java kt kts scala go c h cc cpp cxx hpp hh cs swift dart groovy zig m mm',
+  rust: 'rs',
   hash: 'rb sh bash zsh ps1 pl r ex exs jl nim cr',
   python: 'py pyi',
   dash: 'sql hs',
@@ -34,27 +36,29 @@ export function styleFor(ext) {
   return STYLE_BY_EXT.get(ext.toLowerCase()) ?? null;
 }
 
+const CHAR_LITERAL = /^'(?:\\.[^']*|[^\\'])'/;
+
 // Splits each line into its code and comment text. Strings are kept in `code`
 // so that comment markers inside them (URLs, "#") are not mistaken for comments.
-// Python triple-quoted strings are treated as comments, since that is where
-// docstrings put their prose.
+// A Python triple-quoted string that starts a line is a docstring and counts as
+// a comment; one that follows code (x = """...""") is a string.
 export function splitLines(lines, style) {
-  let closeToken = null;
+  // An open block comment or triple-quoted string carried over from earlier lines.
+  let open = null;
   return lines.map((line) => {
     let code = '';
     let comment = '';
     let quote = null;
     let i = 0;
     while (i < line.length) {
-      if (closeToken) {
-        const end = line.indexOf(closeToken, i);
-        if (end === -1) {
-          comment += line.slice(i);
-          break;
-        }
-        comment += line.slice(i, end);
-        i = end + closeToken.length;
-        closeToken = null;
+      if (open) {
+        const end = line.indexOf(open.close, i);
+        const stop = end === -1 ? line.length : end + open.close.length;
+        const text = line.slice(i, end === -1 ? line.length : end);
+        if (open.isComment) comment += text;
+        else code += line.slice(i, stop);
+        i = stop;
+        if (end !== -1) open = null;
         continue;
       }
       const ch = line[i];
@@ -70,13 +74,16 @@ export function splitLines(lines, style) {
         continue;
       }
       if (style.triple && (line.startsWith('"""', i) || line.startsWith("'''", i))) {
-        closeToken = line.slice(i, i + 3);
+        const close = line.slice(i, i + 3);
+        const isComment = code.trim() === '';
+        if (!isComment) code += close;
+        open = { close, isComment };
         i += 3;
         continue;
       }
-      const block = style.block.find(([open]) => line.startsWith(open, i));
+      const block = style.block.find(([start]) => line.startsWith(start, i));
       if (block) {
-        closeToken = block[1];
+        open = { close: block[1], isComment: true };
         i += block[0].length;
         continue;
       }
@@ -85,7 +92,8 @@ export function splitLines(lines, style) {
         comment += line.slice(i + marker.length);
         break;
       }
-      if (ch === '"' || ch === "'" || ch === '`') quote = ch;
+      const isLifetime = style.lifetimes && ch === "'" && !CHAR_LITERAL.test(line.slice(i));
+      if ((ch === '"' || ch === "'" || ch === '`') && !isLifetime) quote = ch;
       code += ch;
       i++;
     }

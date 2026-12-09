@@ -52,8 +52,10 @@ export function walk(cwd, paths) {
   return found;
 }
 
-// Builds the filter for cwd-relative paths. .cutcornersignore lives at the
-// root (repo root or cwd) and its patterns are relative to that root.
+// Builds a classifier for cwd-relative paths: 'keep', 'skip' (build output,
+// dependencies, minified files) or 'exclude' (matched a user pattern).
+// .cutcornersignore lives at the root (repo root or cwd) and its patterns are
+// relative to that root.
 export function makeFilter({ root, prefix, excludes }) {
   const ignoreFile = join(root, '.cutcornersignore');
   const filePatterns = existsSync(ignoreFile)
@@ -61,11 +63,11 @@ export function makeFilter({ root, prefix, excludes }) {
     : [];
   const fromFile = makeMatcher(filePatterns);
   const fromCli = makeMatcher(excludes);
-  return (rel) =>
-    !rel.split('/').some((seg) => SKIP_DIRS.has(seg)) &&
-    !SKIP_FILE.test(rel) &&
-    !fromCli(rel) &&
-    !fromFile(prefix + rel);
+  return (rel) => {
+    if (rel.split('/').some((seg) => SKIP_DIRS.has(seg)) || SKIP_FILE.test(rel)) return 'skip';
+    if (fromCli(rel) || fromFile(prefix + rel)) return 'exclude';
+    return 'keep';
+  };
 }
 
 // Returns the file as text, or null for directories, big files and binaries.

@@ -5,23 +5,24 @@ const any = (regexps, text) => regexps.some((re) => re.test(text));
 const PLACEHOLDER = [
   /\bin a real(?:[- ]world)? (?:implementation|app|application|scenario|system|project|environment|setting|codebase|product|world)\b/i,
   /\bin (?:a )?production,? (?:you|we|this|it) (?:would|should|'d)\b/i,
-  /\bthis is (?:just )?(?:a|an) (?:simplified|placeholder|stub|mock|dummy|fake|naive|minimal|temporary) (?:implementation|version|approach|example|solution)\b/i,
+  /\bthis is (?:just )?(?:a|an) (?:simplified|placeholder|stub|mock|dummy|fake|temporary) (?:implementation|approach|solution)\b/i,
   /\b(?:simplified|placeholder|stub|stubbed|dummy|fake|temporary) implementation\b/i,
-  /\bplaceholder (?:logic|code|value|data|for|until|implementation)\b/i,
-  /\breplace (?:this |it )?with (?:the |a |an |your )?(?:actual|real|proper|own)\b/i,
-  /\bfor now,? (?:we(?:'ll| will)? |i(?:'ll| will)? |let's )?(?:just )?(?:return|hardcode|hard-code|mock|fake|skip|ignore|assume|pretend|simulate|stub|use a)\b/i,
-  /\b(?:would|should|will) (?:normally|typically|usually|actually) (?:call|fetch|query|send|use|connect|validate|check|verify|save|store|persist|hit|load|charge)\b/i,
-  /\bsimulat(?:e|es|ed|ing) (?:the |a |an |some )?(?:api|network|request|call|delay|response|payment|database|db|server|backend|upload|download|latency|login|auth)\b/i,
-  /\bnot (?:yet )?implemented\b/i,
+  /\bplaceholder (?:logic|code|data|until)\b/i,
+  /\breplace (?:this |it )?with (?:the |a |an |your )?(?:actual|real|proper)\b/i,
+  /\bfor now,? (?:we(?:'ll| will)? |i(?:'ll| will)? |let's )?(?:just )?(?:return|hardcode|hard-code|mock|fake|skip|ignore|assume|pretend|simulate|stub)\b/i,
+  /\b(?:would|should) (?:normally|typically|usually|actually) (?:call|fetch|query|send|use|connect|validate|check|verify|save|store|persist|hit|load|charge)\b/i,
+  // "Not implemented yet", "TODO: not implemented", but not "not implemented by Safari".
+  /^\W*(?:(?:todo|fixme)\W*)?not (?:yet )?implemented\b(?!\s+(?:by|in|on|for|natively)\b)/i,
   /\bimplement (?:this|me|later)\b/i,
   /\btodo\b\W{0,3}implement\b/i,
   /\b(?:hardcoded|hard-coded) (?:for now|for (?:the )?demo|for testing|temporarily)\b/i,
   /\bleft as an exercise\b/i,
-  /\byou(?:'ll| will| would| might)? (?:want|need) to (?:add|implement|replace|handle|call|connect|wire)\b/i,
   /\b(?:your|real|actual) (?:logic|code|implementation|api call) (?:goes )?here\b/i,
 ];
+// Normal wording in tests and mock servers, a tell anywhere else.
 const PLACEHOLDER_OUTSIDE_TESTS = [
   /\b(?:mock|fake|dummy) (?:data|response|implementation|result|api)\b/i,
+  /\bsimulat(?:e|es|ed|ing) (?:the |a |an |some )?(?:api|network|request|call|delay|response|payment|database|db|server|backend|upload|download|latency|login|auth)\b/i,
 ];
 
 const NOT_DONE = '(?:not (?:yet )?implemented|todo|unimplemented|implement me)';
@@ -38,10 +39,10 @@ const STUB_BY_EXT = {
   cs: [/\bnew\s+NotImplementedException\b/],
 };
 
-const FOCUSED = [/\b(?:describe|it|test|context|suite)\.only\s*\(/];
+const FOCUSED = [/\b(?:describe|it|test|context|suite)\.only(?:\.each)?\s*[(`]/];
 const FOCUSED_IN_TESTS = [/^\s*(?:fit|fdescribe|fcontext)\s*\(/];
 
-const SKIPPED = [/\b(?:describe|it|test|context|suite)\.(?:skip|todo)\s*\(/];
+const SKIPPED = [/\b(?:describe|it|test|context|suite)\.(?:skip|todo|fixme)(?:\.each)?\s*[(`]/];
 const SKIPPED_IN_TESTS = [
   /^\s*(?:xit|xdescribe|xtest|xcontext)(?:\s|\()/,
   /@pytest\.mark\.skip\b/,
@@ -129,7 +130,8 @@ export const RULES = [
     example: '// In a real app, this would call the payment API',
     check: (c) =>
       c.comment !== '' &&
-      (any(PLACEHOLDER, c.comment) || (!c.isTest && any(PLACEHOLDER_OUTSIDE_TESTS, c.comment))),
+      (any(PLACEHOLDER, c.comment) ||
+        (!c.isTest && !c.isMock && any(PLACEHOLDER_OUTSIDE_TESTS, c.comment))),
   },
   {
     id: 'stub',

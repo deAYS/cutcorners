@@ -25,6 +25,38 @@ test('placeholder ignores strings and ordinary comments', () => {
   assert.equal(one('// mock response', 'src/a.test.js'), null);
 });
 
+test('placeholder stays quiet on ordinary documentation comments', () => {
+  for (const line of [
+    '// Not implemented by Safari, so we polyfill it',
+    '// the function is not implemented by the vendor',
+    '// You will need to call init() first',
+    "// You'll need to connect a database first",
+    '// for now, we use a proxy',
+    '// Returns a placeholder value if missing',
+    '// input placeholder for the search box',
+    '// This is a simplified version of the algorithm',
+    '// the endpoint will actually send the email',
+  ]) {
+    assert.equal(one(line, 'src/a.ts'), null, line);
+  }
+  assert.equal(one('// Not implemented yet', 'src/a.ts'), 'placeholder');
+  assert.equal(one('// TODO: not implemented', 'src/a.ts'), 'placeholder');
+  assert.equal(one('// In production this would actually call the API', 'src/a.ts'), 'placeholder');
+});
+
+test('python triple-quoted strings that do not start a line are strings', () => {
+  const text =
+    'PROMPT = """\nIf the feature is not implemented, say so.\nFor now, just return the text.\n"""';
+  assert.deepEqual(rules(text, 'a.py'), []);
+  assert.deepEqual(rules('sql = """select 1 -- placeholder data"""', 'a.py'), []);
+});
+
+test('rust lifetimes do not hide a trailing comment', () => {
+  const line = "fn f<'a>(x: &'a str) -> &'a str { x } // In a real app, this would call the API";
+  assert.equal(one(line, 'src/lib.rs'), 'placeholder');
+  assert.equal(one("let c = '/'; // In a real app, more", 'src/lib.rs'), 'placeholder');
+});
+
 test('stub bodies across languages', () => {
   assert.equal(one('    todo!()', 'src/lib.rs'), 'stub');
   assert.equal(one('    unimplemented!("later")', 'src/lib.rs'), 'stub');
@@ -45,11 +77,15 @@ test('focused tests', () => {
   assert.equal(one("test.describe.only('x', () => {", 'e2e/a.spec.ts'), 'focused-test');
   assert.equal(one("fit('adds', () => {", 'src/cart.test.ts'), 'focused-test');
   assert.equal(one('fit(bounds);', 'src/layout.ts'), null);
+  assert.equal(one('it.only.each([1, 2])("x %i", (n) => {', 'a.test.ts'), 'focused-test');
 });
 
 test('skipped tests', () => {
   assert.equal(one("it.skip('adds', () => {", 'src/cart.test.ts'), 'skipped-test');
   assert.equal(one("test.todo('handles refunds')", 'src/cart.test.ts'), 'skipped-test');
+  assert.equal(one('describe.skip.each([1])("x", () => {', 'a.test.ts'), 'skipped-test');
+  assert.equal(one("test.fixme('pays', async () => {", 'e2e/pay.spec.ts'), 'skipped-test');
+  assert.equal(one('it.skipIf(isWindows)("x", () => {', 'a.test.ts'), null);
   assert.equal(one("xit('adds', () => {", 'spec/cart_spec.js'), 'skipped-test');
   assert.equal(one('@pytest.mark.skip(reason="flaky")', 'tests/test_cart.py'), 'skipped-test');
   assert.equal(one('@pytest.mark.skipif(sys.platform == "win32", reason="x")', 'test_a.py'), null);

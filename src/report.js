@@ -50,6 +50,20 @@ function summary(r) {
     lines.push(`${plural(n, 'finding')} in ${plural(files, 'file')} (${counts}). ${scope}`);
   }
   if (r.ignored) lines.push(`${r.ignored} ignored with cutcorners-ignore.`);
+  if (r.skippedFiles) {
+    lines.push(`${plural(r.skippedFiles, 'file')} skipped by cutcorners-ignore-file.`);
+  }
+  if (r.excludedFiles) {
+    lines.push(`${plural(r.excludedFiles, 'file')} excluded by .cutcornersignore or --exclude.`);
+  }
+  if (r.mode === 'scan' && !r.gitRepo) {
+    lines.push('This is not a git repository, so .gitignore was not applied.');
+  }
+  if (r.mode === 'diff' && r.base.ref === 'HEAD' && r.filesScanned === 0) {
+    lines.push(
+      'Nothing changed since HEAD. If the work is already committed, run with --base <branch> to check the whole branch.',
+    );
+  }
   if (r.hidden) {
     const kind = r.level === 'high' ? 'medium/low' : 'low';
     lines.push(`${plural(r.hidden, `${kind} finding`)} hidden; use --level low to see them.`);
@@ -72,6 +86,8 @@ export function formatJson(r, version) {
     base: r.base,
     level: r.level,
     filesScanned: r.filesScanned,
+    skippedFiles: r.skippedFiles,
+    excludedFiles: r.excludedFiles,
     counts: r.counts,
     ignored: r.ignored,
     hidden: r.hidden,

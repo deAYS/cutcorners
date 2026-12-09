@@ -28,13 +28,17 @@ function filterFor(cwd, repo, excludes) {
 export function runScan({ cwd, repo, paths, excludes }) {
   const keep = filterFor(cwd, repo, excludes);
   const files = repo ? listTracked(cwd, paths.map(toPosix)) : walk(cwd, paths);
-  const result = { mode: 'scan', base: null, filesScanned: 0, findings: [], ignored: 0 };
+  const result = { ...emptyResult('scan', null), gitRepo: Boolean(repo) };
 
   for (const file of files) {
-    if (!keep(file) || !isSupported(file)) continue;
+    if (!isSupported(file) || !accept(keep(file), result)) continue;
     const text = readSource(resolve(cwd, file));
     if (text === null) continue;
     const scanned = scanText(text, file);
+    if (scanned.skipped) {
+      result.skippedFiles++;
+      continue;
+    }
     result.filesScanned++;
     result.ignored += scanned.ignored;
     for (const f of scanned.findings) result.findings.push({ file, ...f });
@@ -57,30 +61,24 @@ export function runDiff({ cwd, repo, paths, excludes, staged, base }) {
     }
   }
 
-  const result = {
-    mode: staged ? 'staged' : 'diff',
-    base: baseInfo,
-    filesScanned: 0,
-    findings: [],
-    ignored: 0,
-  };
+  const result = emptyResult(staged ? 'staged' : 'diff', baseInfo);
 
   for (const entry of entries) {
     const file = entry.path;
-    if (entry.binary || !keep(file)) continue;
+    if (entry.binary || !isSupported(file) || !accept(keep(file), result)) continue;
     if (entry.status === 'D') {
-      if (isTestFile(file) && isSupported(file)) {
+      if (isTestFile(file)) {
         result.findings.push(diffFinding(file, null, DELETED_TEST, DELETED_TEST.message, ''));
       }
       continue;
     }
-    if (!isSupported(file)) continue;
     const text = staged ? stagedContent(cwd, file) : readSource(resolve(cwd, file));
     if (text === null) continue;
 
     const isAdded = entry.added === 'all' ? () => true : (n) => entry.added.has(n);
     const scanned = scanText(text, file);
-    result.filesScanned++;
+    if (scanned.skipped) result.skippedFiles++;
+    else result.filesScanned++;
     result.ignored += scanned.ignoredLines.filter(isAdded).length;
     for (const f of scanned.findings) if (isAdded(f.line)) result.findings.push({ file, ...f });
 
@@ -103,6 +101,23 @@ export function runDiff({ cwd, repo, paths, excludes, staged, base }) {
     }
   }
   return sortFindings(result);
+}
+
+function emptyResult(mode, base) {
+  return {
+    mode,
+    base,
+    filesScanned: 0,
+    skippedFiles: 0,
+    excludedFiles: 0,
+    findings: [],
+    ignored: 0,
+  };
+}
+
+function accept(verdict, result) {
+  if (verdict === 'exclude') result.excludedFiles++;
+  return verdict === 'keep';
 }
 
 function diffFinding(file, line, rule, message, text) {

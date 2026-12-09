@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { parseArgs, UsageError } from './args.js';
 import { GitError, repoInfo } from './git.js';
 import { formatHuman, formatJson, formatRules } from './report.js';
@@ -12,7 +13,7 @@ const VERSION = JSON.parse(
 const HELP = `cutcorners: find placeholder code, stubs, skipped tests and fake assertions.
 
 Usage
-  cutcorners [paths...]       scan files (tracked and untracked; .gitignore is respected)
+  cutcorners [paths...]       scan files (in a git repo, files ignored by git are skipped)
   cutcorners --diff           only lines added since HEAD, plus untracked files
   cutcorners --base <ref>     only lines added since the merge-base with <ref> (pull requests)
   cutcorners --staged         only staged changes (pre-commit hook)
@@ -45,6 +46,8 @@ export function main(argv, io) {
         '--diff, --base and --staged need a git repository; this is not a git repository',
       );
     }
+    const missing = opts.paths.find((p) => !existsSync(resolve(io.cwd, p)));
+    if (missing !== undefined) throw new UsageError(`path not found: ${missing}`);
     const input = { cwd: io.cwd, repo, paths: opts.paths, excludes: opts.excludes };
     const result = diffMode
       ? runDiff({ ...input, staged: opts.staged, base: opts.base })

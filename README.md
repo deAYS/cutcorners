@@ -78,10 +78,14 @@ Put this in `AGENTS.md` (or whatever instruction file your agent reads):
 
 ```md
 ## Before you say a task is done
-Run `npx github:deAYS/cutcorners --diff` and fix every finding.
-If a finding is intended, add a `cutcorners-ignore: <reason>` comment on that line and mention it in your reply.
+Run `npx --yes github:deAYS/cutcorners --diff` before you commit, or
+`npx --yes github:deAYS/cutcorners --base main` if your work is already committed on a branch.
+Fix every finding. If a finding is intended, add a `cutcorners-ignore: <reason>` comment on that line
+and mention it in your reply.
 ```
 
+`--yes` stops npx from waiting for a confirmation that a non-interactive agent can't give.
+`--diff` only sees uncommitted work; when nothing has changed since HEAD it says so and points at `--base`.
 Agents that parse output can use `--json` (see below).
 
 ### Pull requests
@@ -107,18 +111,21 @@ jobs:
 
 ### Pre-commit hook
 
+Install it once with `npm install -g github:deAYS/cutcorners`, then add `cutcorners --staged` to your
+pre-commit hook (husky, lefthook, pre-commit, or `.git/hooks/pre-commit`). For a repo with no hook yet:
+
 ```sh
-npm install -g github:deAYS/cutcorners
 printf '#!/bin/sh\nexec cutcorners --staged\n' > .git/hooks/pre-commit
 chmod +x .git/hooks/pre-commit
 ```
 
-`--staged` reads the staged version of each file, not the working copy.
+That overwrites an existing `.git/hooks/pre-commit`, so check first. `--staged` reads the staged
+version of each file, not the working copy.
 
 ## Options
 
 ```
-cutcorners [paths...]       scan files (tracked and untracked; .gitignore is respected)
+cutcorners [paths...]       scan files (in a git repo, files ignored by git are skipped)
 cutcorners --diff           only lines added since HEAD, plus untracked files
 cutcorners --base <ref>     only lines added since the merge-base with <ref> (pull requests)
 cutcorners --staged         only staged changes (pre-commit hook)
@@ -140,9 +147,13 @@ Exit codes: `0` nothing found, `1` findings, `2` usage or git error.
   a pattern without a slash matches at any depth. There is no `!` negation.
 - `--exclude 'generated/**'` on the command line.
 
-Files ignored by git are skipped, and so are `node_modules`, `dist`, `build`, `vendor`, `target`, `.venv`,
-minified files, binaries and files over 1 MB. Every ignored finding is counted in the summary, so a
-change that hides ten findings behind ignore comments shows up as "10 ignored".
+In a git repo, files ignored by git are skipped. Outside one, every file is read and the summary says
+`.gitignore` was not applied. `node_modules`, `dist`, `build`, `vendor`, `target`, `.venv`, minified
+files, binaries and files over 1 MB are always skipped.
+
+Nothing is hidden quietly. The summary counts findings suppressed by `cutcorners-ignore` comments,
+files skipped by `cutcorners-ignore-file`, and files excluded by `.cutcornersignore` or `--exclude`,
+so a change that hides ten findings behind ignore comments shows up as "10 ignored".
 
 ## JSON output
 
@@ -158,6 +169,8 @@ cutcorners --diff --json
   "base": { "ref": "HEAD", "sha": "3f2c1e0..." },
   "level": "medium",
   "filesScanned": 3,
+  "skippedFiles": 0,
+  "excludedFiles": 0,
   "counts": { "high": 5, "medium": 1, "low": 0 },
   "ignored": 0,
   "hidden": 0,

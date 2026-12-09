@@ -261,6 +261,45 @@ test('ignored findings are counted in the summary', () => {
   assert.equal(json(d).data.ignored, 1);
 });
 
+test('skipped and excluded files are counted', () => {
+  const d = tmp();
+  write(d, 'src/a.ts', "// cutcorners-ignore-file\nthrow new Error('TODO');\n");
+  write(d, 'gen/b.ts', "throw new Error('TODO');\n");
+  write(d, 'gen/notes.md', 'not source\n');
+  const r = run(d, '--exclude', 'gen/**');
+  assert.equal(r.code, 0);
+  assert.match(r.out, /1 file skipped by cutcorners-ignore-file/);
+  assert.match(r.out, /1 file excluded by \.cutcornersignore or --exclude/);
+  const { data } = json(d, '--exclude', 'gen/**');
+  assert.equal(data.skippedFiles, 1);
+  assert.equal(data.excludedFiles, 1);
+});
+
+test('--diff with nothing changed points at --base', () => {
+  const d = repo();
+  write(d, 'src/a.ts', '// In a real app, x\n');
+  commitAll(d);
+  const r = run(d, '--diff');
+  assert.equal(r.code, 0);
+  assert.match(r.out, /--base/);
+});
+
+test('a path that does not exist is an error', () => {
+  const d = tmp();
+  const r = run(d, 'nothere.ts');
+  assert.equal(r.code, 2);
+  assert.match(r.err, /path not found: nothere\.ts/);
+});
+
+test('outside git, every file is scanned and the summary says so', () => {
+  const d = tmp();
+  write(d, '.gitignore', 'secret.ts\n');
+  write(d, 'secret.ts', PLACEHOLDER);
+  const r = run(d);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /not a git repository/);
+});
+
 test('errors exit 2 with a message', () => {
   const d = tmp();
   const outside = run(d, '--diff');
