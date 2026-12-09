@@ -1,0 +1,25 @@
+name: Missed pattern
+description: Unfinished or faked code that cutcorners did not catch
+labels: [missed-pattern]
+body:
+  - type: input
+    id: file
+    attributes:
+      label: File path
+      placeholder: app/billing.py
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: The code it should have flagged
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it is a cut corner
+      description: How often have you seen this pattern? Is it ever legitimate?
+    validations:
+      required: true

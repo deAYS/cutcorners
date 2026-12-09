@@ -1,0 +1,33 @@
+name: False positive
+description: cutcorners flagged code that is fine
+labels: [false-positive]
+body:
+  - type: input
+    id: file
+    attributes:
+      label: File path
+      description: The path matters. Test files and mock folders are treated differently.
+      placeholder: src/payments/charge.ts
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: The flagged line and a few lines around it
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: cutcorners output for that line
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `cutcorners --version`
+    validations:
+      required: true

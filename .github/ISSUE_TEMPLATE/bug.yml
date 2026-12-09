@@ -1,0 +1,24 @@
+name: Bug
+description: A crash, a wrong exit code, wrong paths or line numbers, or a git error
+labels: [bug]
+body:
+  - type: textarea
+    id: command
+    attributes:
+      label: Command you ran and its full output
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: cutcorners version, Node version, OS
+      placeholder: 0.1.0, Node 24, Windows 11
+    validations:
+      required: true
