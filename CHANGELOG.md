@@ -10,3 +10,4 @@ First release.
   not-implemented, mock-data, debugger, todo. Diff-only: removed-asserts, deleted-test.
 - `--json` output with `schemaVersion: 1`.
 - `cutcorners-ignore` and `cutcorners-ignore-file` comments, `.cutcornersignore`, `--exclude`.
+  The summary counts every ignored finding, skipped file and excluded file.
