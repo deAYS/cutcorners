@@ -1,0 +1,166 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { isTestFile } from '../src/paths.js';
+import { scanText } from '../src/scan.js';
+
+const rules = (text, path) => scanText(text, path).findings.map((f) => f.rule);
+const one = (text, path) => rules(text, path)[0] ?? null;
+
+test('placeholder phrases in comments', () => {
+  assert.equal(one('// In a real app, this would call Stripe', 'src/pay.ts'), 'placeholder');
+  assert.equal(one("# In a real implementation, we'd query the table", 'a.py'), 'placeholder');
+  assert.equal(one('// This is a simplified implementation', 'src/a.js'), 'placeholder');
+  assert.equal(one('// TODO: implement the actual upload', 'src/a.js'), 'placeholder');
+  assert.equal(one('// Replace with your actual API key', 'src/a.js'), 'placeholder');
+  assert.equal(one('// simulate network delay', 'src/a.js'), 'placeholder');
+  assert.equal(one('// For now, just return the first item', 'src/a.js'), 'placeholder');
+  assert.equal(one('/* mock response */', 'src/a.js'), 'placeholder');
+  assert.equal(one('    """In a real app this would hit the API."""', 'a.py'), 'placeholder');
+});
+
+test('placeholder ignores strings and ordinary comments', () => {
+  assert.equal(one('const msg = "in a real app this would";', 'src/a.js'), null);
+  assert.equal(one('// Real implementation lives in core.ts', 'src/a.js'), null);
+  assert.equal(one('// For now we support two formats', 'src/a.js'), null);
+  assert.equal(one('// mock response', 'src/a.test.js'), null);
+});
+
+test('stub bodies across languages', () => {
+  assert.equal(one('    todo!()', 'src/lib.rs'), 'stub');
+  assert.equal(one('    unimplemented!("later")', 'src/lib.rs'), 'stub');
+  assert.equal(one('fun f(): Int = TODO("later")', 'A.kt'), 'stub');
+  assert.equal(one('throw new NotImplementedException();', 'A.cs'), 'stub');
+  assert.equal(one("throw new Error('Not implemented');", 'src/a.ts'), 'stub');
+  assert.equal(one('throw new Error("not yet implemented")', 'src/a.ts'), 'stub');
+  assert.equal(one('\tpanic("not implemented")', 'main.go'), 'stub');
+  assert.equal(one('fatalError("Not implemented")', 'A.swift'), 'stub');
+  assert.equal(one('    raise NotImplementedError("TODO")', 'a.py'), 'stub');
+  assert.equal(one('    raise NotImplementedError', 'a.py'), 'not-implemented');
+  assert.equal(one("throw new Error('Invalid input');", 'src/a.ts'), null);
+  assert.equal(one('const TODO = 1;', 'src/a.ts'), null);
+});
+
+test('focused tests', () => {
+  assert.equal(one("it.only('adds', () => {", 'src/cart.test.ts'), 'focused-test');
+  assert.equal(one("test.describe.only('x', () => {", 'e2e/a.spec.ts'), 'focused-test');
+  assert.equal(one("fit('adds', () => {", 'src/cart.test.ts'), 'focused-test');
+  assert.equal(one('fit(bounds);', 'src/layout.ts'), null);
+});
+
+test('skipped tests', () => {
+  assert.equal(one("it.skip('adds', () => {", 'src/cart.test.ts'), 'skipped-test');
+  assert.equal(one("test.todo('handles refunds')", 'src/cart.test.ts'), 'skipped-test');
+  assert.equal(one("xit('adds', () => {", 'spec/cart_spec.js'), 'skipped-test');
+  assert.equal(one('@pytest.mark.skip(reason="flaky")', 'tests/test_cart.py'), 'skipped-test');
+  assert.equal(one('@pytest.mark.skipif(sys.platform == "win32", reason="x")', 'test_a.py'), null);
+  assert.equal(one('\tt.Skip("flaky")', 'cart_test.go'), 'skipped-test');
+  assert.equal(one('#[ignore]', 'tests/cart.rs'), 'skipped-test');
+  assert.equal(one('  @Disabled', 'src/test/java/CartTest.java'), 'skipped-test');
+  assert.equal(one('[Fact(Skip = "flaky")]', 'CartTests.cs'), 'skipped-test');
+});
+
+test('always-true assertions', () => {
+  assert.equal(one('expect(true).toBe(true);', 'a.test.js'), 'fake-assert');
+  assert.equal(one('  expect(1).toEqual(1)', 'a.test.ts'), 'fake-assert');
+  assert.equal(one('    assert True', 'tests/test_a.py'), 'fake-assert');
+  assert.equal(one('        self.assertEqual(1, 1)', 'tests/test_a.py'), 'fake-assert');
+  assert.equal(one('assertTrue(true);', 'src/test/java/ATest.java'), 'fake-assert');
+  assert.equal(one('    assert!(true);', 'tests/a.rs'), 'fake-assert');
+  assert.equal(one('expect(result).toBe(true);', 'a.test.js'), null);
+  assert.equal(one('expect(true).toBe(true);', 'src/a.js'), null);
+});
+
+test('swallowed errors', () => {
+  assert.equal(one('try { save() } catch (e) {}', 'src/a.ts'), 'empty-catch');
+  assert.deepEqual(rules('} catch (err) {\n}', 'src/a.ts'), ['empty-catch']);
+  assert.deepEqual(rules('try:\n    save()\nexcept Exception:\n    pass', 'a.py'), ['empty-catch']);
+  assert.equal(one('except: pass', 'a.py'), 'empty-catch');
+  assert.equal(one('if err != nil {}', 'a.go'), 'empty-catch');
+  assert.equal(one('promise.catch(() => {})', 'src/a.js'), 'empty-catch');
+  assert.equal(one('} catch (e) { log(e) }', 'src/a.ts'), null);
+});
+
+test('silenced checks', () => {
+  assert.equal(one('// @ts-ignore', 'src/a.ts'), 'silenced-check');
+  assert.equal(one('// eslint-disable-next-line', 'src/a.ts'), 'silenced-check');
+  assert.equal(one('/* eslint-disable */', 'src/a.ts'), 'silenced-check');
+  assert.equal(one('// eslint-disable-next-line no-console', 'src/a.ts'), null);
+  assert.equal(one('x = f()  # type: ignore', 'a.py'), 'silenced-check');
+  assert.equal(one('x = f()  # type: ignore[attr-defined]', 'a.py'), null);
+  assert.equal(one('import os  # noqa', 'a.py'), 'silenced-check');
+  assert.equal(one('import os  # noqa: F401', 'a.py'), null);
+});
+
+test('mock data outside tests and mock folders', () => {
+  assert.equal(one('const mockUsers = [', 'src/api.ts'), 'mock-data');
+  assert.equal(one('FAKE_ORDERS = [', 'app/api.py'), 'mock-data');
+  assert.equal(one('const bio = "Lorem ipsum dolor sit amet";', 'src/a.ts'), 'mock-data');
+  assert.equal(one('const mockUsers = [', 'src/__mocks__/api.ts'), null);
+  assert.equal(one('const mockUsers = [', 'src/api.test.ts'), null);
+  assert.equal(one('const mockingbird = 1;', 'src/a.ts'), null);
+  assert.equal(one('const MOCK_PATH = /mocks/;', 'src/a.ts'), null);
+  assert.equal(one('const mockUsers: User[] = [', 'src/api.ts'), 'mock-data');
+});
+
+test('debugger statements and TODO comments', () => {
+  assert.equal(one('  debugger;', 'src/a.js'), 'debugger');
+  assert.equal(one('    breakpoint()', 'a.py'), 'debugger');
+  assert.equal(one('import pdb; pdb.set_trace()', 'a.py'), 'debugger');
+  assert.equal(one('// TODO: tidy this', 'src/a.js'), 'todo');
+  assert.equal(one('# FIXME', 'a.py'), 'todo');
+  assert.equal(one('const todoList = [];', 'src/a.js'), null);
+});
+
+test('one finding per line, the most severe', () => {
+  const { findings } = scanText('// TODO: implement this', 'src/a.js');
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].rule, 'placeholder');
+  assert.equal(findings[0].severity, 'high');
+});
+
+test('findings carry 1-based line numbers and trimmed text', () => {
+  const { findings } = scanText('a();\r\n\r\n  it.only("x", () => {})\r\n', 'a.test.js');
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].line, 3);
+  assert.equal(findings[0].text, 'it.only("x", () => {})');
+});
+
+test('cutcorners-ignore on the line or the line above', () => {
+  const same = scanText('it.only("x") // cutcorners-ignore', 'a.test.js');
+  assert.equal(same.findings.length, 0);
+  assert.equal(same.ignored, 1);
+  const above = scanText('// cutcorners-ignore: demo\nit.only("x")', 'a.test.js');
+  assert.equal(above.findings.length, 0);
+  assert.equal(above.ignored, 1);
+});
+
+test('cutcorners-ignore-file in the first lines skips the file', () => {
+  const result = scanText('// cutcorners-ignore-file\nit.only("x")', 'a.test.js');
+  assert.equal(result.findings.length, 0);
+  assert.equal(result.skipped, true);
+});
+
+test('unsupported file types produce nothing', () => {
+  assert.equal(scanText('// In a real app', 'README.md').findings.length, 0);
+});
+
+test('test file detection', () => {
+  for (const p of [
+    'src/a.test.ts',
+    'src/a.spec.js',
+    'test/a.js',
+    'tests/a.py',
+    'pkg/__tests__/a.js',
+    'a_test.go',
+    'test_a.py',
+    'a_test.py',
+    'src/test/java/ATest.java',
+    'CartTests.cs',
+    'spec/cart_spec.rb',
+  ]) {
+    assert.ok(isTestFile(p), p);
+  }
+  for (const p of ['src/a.ts', 'src/latest.js', 'src/contest.py', 'testing/a.go']) {
+    assert.ok(!isTestFile(p), p);
+  }
+});

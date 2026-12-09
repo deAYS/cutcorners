@@ -1,0 +1,43 @@
+{
+  "name": "cutcorners",
+  "version": "0.1.0",
+  "description": "Find the corners your coding agent cut: placeholder code, stubs, skipped tests, fake assertions.",
+  "type": "module",
+  "bin": {
+    "cutcorners": "bin/cutcorners.js"
+  },
+  "files": [
+    "bin",
+    "src"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "lint": "biome ci .",
+    "format": "biome format --write .",
+    "self-check": "node bin/cutcorners.js"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10"
+  },
+  "keywords": [
+    "lint",
+    "code-review",
+    "ai-agents",
+    "placeholder",
+    "stub",
+    "skipped-tests",
+    "git-diff",
+    "ci",
+    "pre-commit"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deAYS/cutcorners.git"
+  },
+  "homepage": "https://github.com/deAYS/cutcorners#readme",
+  "bugs": "https://github.com/deAYS/cutcorners/issues",
+  "license": "MIT"
+}

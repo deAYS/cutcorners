@@ -1,0 +1,3 @@
+# Sample code with planted findings, used by the tests and the demo.
+test/**
+examples/**
