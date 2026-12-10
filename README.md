@@ -1,11 +1,12 @@
 # cutcorners
 
+[![npm](https://img.shields.io/npm/v/cutcorners)](https://www.npmjs.com/package/cutcorners)
+[![ci](https://github.com/deAYS/cutcorners/actions/workflows/ci.yml/badge.svg)](https://github.com/deAYS/cutcorners/actions/workflows/ci.yml)
+
 A command-line check for unfinished code. It flags placeholder comments, stub functions, skipped or
 focused tests, assertions that always pass, and test assertions removed in a change.
 
 ![cutcorners --diff on a change where the agent faked the payment call, skipped a test and replaced a real assertion with expect(true)](docs/demo.gif)
-
-[![ci](https://github.com/deAYS/cutcorners/actions/workflows/ci.yml/badge.svg)](https://github.com/deAYS/cutcorners/actions/workflows/ci.yml)
 
 Run it on changes from an AI coding agent, or from anyone, before you merge them. It reads source
 files as text, works with most languages, needs no config and makes no network calls. It knows a
@@ -15,18 +16,17 @@ fixed list of patterns, so a clean run does not mean the code works. See [Limits
 ## Install
 
 ```sh
-npx github:deAYS/cutcorners
+npx cutcorners
 ```
 
-Needs Node 20 or newer and git. It is not on the npm registry yet, so the name has the `github:` prefix.
-To keep it installed: `npm install -g github:deAYS/cutcorners`, then run `cutcorners`.
+Needs Node 20 or newer. To keep it installed: `npm install -g cutcorners`, then run `cutcorners`.
 
 ## Quickstart
 
 ```sh
 cd your-project
-npx github:deAYS/cutcorners           # every source file in the repo
-npx github:deAYS/cutcorners --diff    # only lines added since the last commit
+npx cutcorners          # every source file in the repo
+npx cutcorners --diff   # only lines added since the last commit
 ```
 
 Output:
@@ -82,7 +82,7 @@ that look similar. On the first run, at the default level, cutcorners caught 5 o
 2 of the 5 legitimate changes. After three general rule fixes it catches 6 of 12 with no false
 positives, but that second number was measured on the same cases. Most misses leave no text
 behind: a hard-coded return value, an edited expected value, an error that is logged and dropped.
-`npm run eval` reruns it.
+`npm run eval` in a clone of this repo reruns it.
 
 **Speed and noise on large repos.** Full scans (no `--diff`) of three open-source repos at fixed
 commits, median of 5 runs, Node startup included:
@@ -96,7 +96,7 @@ commits, median of 5 runs, Node startup included:
 Windows laptop: Windows 11, Intel i7-14700F, 64 GB RAM, SSD, Node 24.21. GitHub runner: the
 `ubuntu-latest` runner in [the bench workflow](.github/workflows/bench.yml), 4 vCPUs, [run 48578132001](https://github.com/deAYS/cutcorners/actions/runs/48578132001).
 
-To reproduce one row:
+To reproduce one row (the bench script is in this repo, not in the npm package):
 
 ```sh
 git init django && cd django
@@ -117,8 +117,8 @@ Put this in `AGENTS.md` (or whatever instruction file your agent reads):
 
 ```md
 ## Before you say a task is done
-Run `npx --yes github:deAYS/cutcorners --diff` before you commit, or
-`npx --yes github:deAYS/cutcorners --base main` if your work is already committed on a branch.
+Run `npx --yes cutcorners --diff` before you commit, or
+`npx --yes cutcorners --base main` if your work is already committed on a branch.
 Fix every finding. If a finding is intended, add a `cutcorners-ignore: <reason>` comment on that line
 and mention it in your reply.
 ```
@@ -143,7 +143,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: npx --yes github:deAYS/cutcorners#v0.1.0 --base origin/${{ github.base_ref }} --strict
+      - run: npx --yes cutcorners@0.1.0 --base origin/${{ github.base_ref }} --strict
 ```
 
 `--base` checks only the lines the pull request adds, so old code in the repo does not fail the build.
@@ -151,7 +151,7 @@ jobs:
 
 ### Pre-commit hook
 
-Install it once with `npm install -g github:deAYS/cutcorners`, then add `cutcorners --staged` to your
+Install it once with `npm install -g cutcorners`, then add `cutcorners --staged` to your
 pre-commit hook (husky, lefthook, pre-commit, or `.git/hooks/pre-commit`). For a repo with no hook yet:
 
 ```sh
