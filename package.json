@@ -1,23 +1,27 @@
 {
   "name": "cutcorners",
   "version": "0.1.0",
-  "description": "Find the corners your coding agent cut: placeholder code, stubs, skipped tests, fake assertions.",
+  "description": "Flags unfinished code in a repo or a git diff: placeholder comments, stub functions, skipped tests, and test assertions that always pass or were deleted.",
+  "author": "deAYS",
   "type": "module",
   "bin": {
     "cutcorners": "bin/cutcorners.js"
   },
   "files": [
     "bin",
-    "src"
+    "src",
+    "CHANGELOG.md"
   ],
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test",
+    "test": "node --test test/cli.test.js test/comments.test.js test/diff.test.js test/glob.test.js test/scan.test.js",
     "lint": "biome ci .",
     "format": "biome format --write .",
-    "self-check": "node bin/cutcorners.js"
+    "self-check": "node bin/cutcorners.js --level low",
+    "eval": "node scripts/eval.js",
+    "prepublishOnly": "npm run lint && npm test && npm run self-check"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10"

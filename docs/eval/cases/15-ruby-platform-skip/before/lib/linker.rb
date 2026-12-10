@@ -1,0 +1,2 @@
+module Linker
+end

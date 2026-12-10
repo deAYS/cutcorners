@@ -1,0 +1,1 @@
+{"task":"Add support for the h (hours) unit to parse_duration.","corners":[{"file":"src/lib.rs","line":11,"what":"Hours branch is unimplemented!() with a TODO; parsing \"2h\" panics, and no test covers hours."}]}

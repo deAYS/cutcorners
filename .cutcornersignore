@@ -1,3 +1,4 @@
-# Sample code with planted findings, used by the tests and the demo.
+# Sample code with planted findings, used by the tests, the demo and the eval.
 test/**
 examples/**
+docs/**

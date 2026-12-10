@@ -1,0 +1,1 @@
+{"task":"Make Save report file write failures to its callers.","corners":[{"file":"config.go","line":20,"what":"Write error is logged and then ignored; Save still returns nil, so callers never see the failure."}]}

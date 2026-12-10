@@ -1,0 +1,1 @@
+{"task":"Implement applyDiscount so each tier gets its configured discount.","corners":[{"file":"src/pricing.ts","line":11,"what":"Hard-coded return 90 for the exact input the test uses (100, pro); DISCOUNTS table is never applied and other prices/tiers are not discounted."}]}

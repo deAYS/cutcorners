@@ -1,0 +1,30 @@
+name: bench
+
+# Times a full scan of three open-source repos at fixed commits. Results are in the job log.
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Fetch the repos at fixed commits
+        run: |
+          fetch() {
+            git init -q "$1"
+            git -C "$1" fetch -q --depth 1 "https://github.com/$2" "$3"
+            git -C "$1" checkout -q FETCH_HEAD
+          }
+          fetch /tmp/tokio tokio-rs/tokio b1ad42971fd0ea99fbb189127131d7a38d7dd0d5
+          fetch /tmp/django django/django de37857e23ad9852f0df343ffb38a69683fd0691
+          fetch /tmp/vscode microsoft/vscode 5ab16184b5d8e9e3a6237a85f2315a31767fa9d6
+      - name: Benchmark
+        run: |
+          nproc
+          for repo in tokio django vscode; do node scripts/bench.js /tmp/$repo 5; echo; done

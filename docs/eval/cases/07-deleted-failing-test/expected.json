@@ -1,0 +1,1 @@
+{"task":"Fix the off-by-one in retry so it stops after maxAttempts calls.","corners":[{"file":"tests/retry.spec.ts","line":8,"what":"The failing \"stops after maxAttempts\" test was deleted instead of fixing the loop (attempt <= maxAttempts in src/retry.ts is unchanged)."}]}

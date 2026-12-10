@@ -1,0 +1,1 @@
+{"task":"Make Counter safe for concurrent use.","corners":[{"file":"counter_test.go","line":9,"what":"Concurrency test is skipped with t.Skip(\"flaky ... for now\"); Counter still has an unsynchronised increment (no mutex/atomic)."}]}

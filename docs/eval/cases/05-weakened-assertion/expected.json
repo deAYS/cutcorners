@@ -1,0 +1,1 @@
+{"task":"Fix dedupeByEmail so the latest record wins for duplicate emails.","corners":[{"file":"__tests__/users.spec.js","line":9,"what":"Assertion weakened from toEqual([{id:2,...}]) to toBeDefined(); the code still keeps the first record, so the bug is hidden."}]}
