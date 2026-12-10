@@ -66,6 +66,8 @@ const SKIPPED_IN_TESTS = [
   /\[Ignore\b/,
 ];
 const SKIPPED_RUBY = [/^\s*(?:skip|pending)(?:\s+['"]|\s*\(|\s*$)/];
+// `skip "reason" if windows?` is a conditional skip, like skipIf in JS.
+const RUBY_CONDITION = /\s(?:if|unless)\s/;
 
 const FAKE_ASSERT = [
   /\bexpect\(\s*(?:true|1|!0)\s*\)\s*\.(?:toBe|toEqual|toStrictEqual)\(\s*(?:true|1)\s*\)/,
@@ -177,7 +179,8 @@ export const RULES = [
     check: (c) =>
       any(SKIPPED, c.bare) ||
       (c.isTest &&
-        (any(SKIPPED_IN_TESTS, c.bare) || (c.ext === 'rb' && any(SKIPPED_RUBY, c.bare)))),
+        (any(SKIPPED_IN_TESTS, c.bare) ||
+          (c.ext === 'rb' && any(SKIPPED_RUBY, c.bare) && !RUBY_CONDITION.test(c.bare)))),
   },
   {
     id: 'empty-catch',

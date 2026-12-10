@@ -101,8 +101,22 @@ function unquote(s) {
 const ASSERTION =
   /\b(?:expect|assert\w*|XCTAssert\w*|t\.(?:Error|Errorf|Fatal|Fatalf)|require\.\w+|Assert\.\w+)\s*[(!]|\.should\b|\bassert\s/;
 
-export function isAssertion(line, path) {
+// Checks that only say "something came back": they do not replace a removed
+// assertion that compared a value.
+const WEAK_ASSERTION =
+  /\.(?:toBeDefined|toBeTruthy|not\.toBeNull|not\.toBeUndefined)\(\s*\)|\bassert(?:IsNotNone|NotNull)\(|\bassert\.ok\(\s*[\w.]+\s*\)|^\s*assert\s+[\w.]+(?:\s+is\s+not\s+None)?\s*$/;
+
+function codeOf(line, path) {
   const style = styleFor(extOf(path));
-  if (!style) return false;
-  return ASSERTION.test(splitLines([line], style)[0].code);
+  return style ? splitLines([line], style)[0].bare : null;
+}
+
+export function isAssertion(line, path) {
+  const code = codeOf(line, path);
+  return code !== null && ASSERTION.test(code);
+}
+
+export function isWeakAssertion(line, path) {
+  const code = codeOf(line, path);
+  return code !== null && WEAK_ASSERTION.test(code);
 }

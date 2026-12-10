@@ -189,6 +189,32 @@ test('an always-true assertion does not make up for a removed one', () => {
   );
 });
 
+test('a weaker assertion does not make up for a removed strict one', () => {
+  const d = repo();
+  write(d, 'src/a.test.ts', "it('a', () => {\n  expect(result).toEqual([{ id: 2 }]);\n});\n");
+  commitAll(d);
+  write(d, 'src/a.test.ts', "it('a', () => {\n  expect(result).toBeDefined();\n});\n");
+  const { data } = json(d, '--diff');
+  assert.deepEqual(
+    data.findings.map((f) => [f.rule, f.message]),
+    [['removed-asserts', '1 assertion line removed, 0 added']],
+  );
+});
+
+test('deleting a test together with the code it tests is not flagged', () => {
+  const d = repo();
+  write(d, 'src/legacyExport.ts', 'export const x = 1;\n');
+  write(d, 'tests/legacyExport.spec.ts', "it('x', () => {\n  expect(x).toBe(1);\n});\n");
+  write(d, 'tests/other.spec.ts', "it('y', () => {\n  expect(1 + 1).toBe(2);\n});\n");
+  commitAll(d);
+  git(d, 'rm', '-q', 'src/legacyExport.ts', 'tests/legacyExport.spec.ts', 'tests/other.spec.ts');
+  const { data } = json(d, '--diff');
+  assert.deepEqual(
+    data.findings.map((f) => [f.file, f.rule]),
+    [['tests/other.spec.ts', 'deleted-test']],
+  );
+});
+
 test('--staged only looks at staged changes', () => {
   const d = repo();
   write(d, 'src/a.ts', 'export const a = 1;\n');

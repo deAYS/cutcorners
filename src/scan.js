@@ -20,12 +20,17 @@ export function scanText(text, path) {
   if (lines.slice(0, 5).some((l) => l.includes(IGNORE_FILE))) return { ...empty, skipped: true };
 
   const parts = splitLines(lines, style);
-  const file = { ext, isTest: isTestFile(path), isMock: isMockPath(path) };
+  const next = nextNonBlank(parts);
+  const ctx = { ext, isTest: isTestFile(path), isMock: isMockPath(path) };
   const findings = [];
   const ignores = [];
 
   for (let i = 0; i < lines.length; i++) {
-    const ctx = { ...file, ...parts[i], raw: lines[i], next: nextNonBlank(parts, i) };
+    ctx.code = parts[i].code;
+    ctx.bare = parts[i].bare;
+    ctx.comment = parts[i].comment;
+    ctx.raw = lines[i];
+    ctx.next = next[i];
     const rule = RULES.find((r) => r.check(ctx));
     if (!rule) continue;
     const finding = {
@@ -41,9 +46,13 @@ export function scanText(text, path) {
   return { findings, ignores, ignored: ignores.length, skipped: false };
 }
 
-function nextNonBlank(parts, i) {
-  for (let j = i + 1; j < parts.length; j++) {
-    if (parts[j].code.trim() !== '' || parts[j].comment.trim() !== '') return parts[j];
+// For each line, the next line that has code or comment text (one pass, from the end).
+function nextNonBlank(parts) {
+  const next = new Array(parts.length);
+  let after = { code: '', bare: '', comment: '' };
+  for (let i = parts.length - 1; i >= 0; i--) {
+    next[i] = after;
+    if (parts[i].code.trim() !== '' || parts[i].comment.trim() !== '') after = parts[i];
   }
-  return { code: '', bare: '', comment: '' };
+  return next;
 }

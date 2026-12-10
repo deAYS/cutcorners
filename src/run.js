@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { isAssertion, parseDiff } from './diff.js';
+import { isAssertion, isWeakAssertion, parseDiff } from './diff.js';
 import { makeFilter, readSource, walk } from './files.js';
 import {
   diffText,
@@ -59,11 +59,17 @@ export function runDiff({ cwd, repo, paths, excludes, staged, base, strict }) {
 
   const result = emptyResult(staged ? 'staged' : 'diff', baseInfo);
   const read = (file) => (staged ? stagedContent(cwd, file) : readSource(resolve(cwd, file)));
+  // A test deleted along with the code it tests is a removed feature, not a dodge.
+  const deletedSources = new Set(
+    entries.filter((e) => e.status === 'D' && !isTestFile(e.path)).map((e) => stem(e.path)),
+  );
 
   for (const entry of entries) {
     const file = entry.path;
     if (entry.binary || entry.status === 'D') {
-      if (entry.status === 'D' && isTestFile(file) && isSupported(file) && keep(file) === 'keep') {
+      const isDeletedTest =
+        entry.status === 'D' && isTestFile(file) && isSupported(file) && keep(file) === 'keep';
+      if (isDeletedTest && !deletedSources.has(stem(file))) {
         result.findings.push(diffFinding(file, null, DELETED_TEST, DELETED_TEST.message, ''));
       }
       continue;
@@ -114,19 +120,31 @@ function collect(result, file, scanned, isAdded) {
 }
 
 // Flags a test file when the change removes more assertion lines than it adds.
-// Always-true assertions added in the same change do not count as added.
+// Always-true or weaker assertions (toBeDefined, is not None) added in the same
+// change do not count as added.
 function removedAsserts(file, entry, lines, scanned) {
   const removed = entry.removed.filter((r) => isAssertion(r.text, file));
   const alwaysTrue = new Set(
     scanned.findings.filter((f) => f.rule === 'fake-assert').map((f) => f.line),
   );
-  const added = [...(entry.added === 'all' ? [] : entry.added)].filter(
-    (n) => !alwaysTrue.has(n) && isAssertion(lines[n - 1] ?? '', file),
-  ).length;
+  const added = [...(entry.added === 'all' ? [] : entry.added)].filter((n) => {
+    const line = lines[n - 1] ?? '';
+    return !alwaysTrue.has(n) && isAssertion(line, file) && !isWeakAssertion(line, file);
+  }).length;
   if (removed.length <= added) return null;
   const noun = removed.length === 1 ? 'line' : 'lines';
   const message = `${removed.length} assertion ${noun} removed, ${added} added`;
   return diffFinding(file, removed[0].line, REMOVED_ASSERTS, message, removed[0].text.trim());
+}
+
+// "tests/cart.spec.ts", "test_cart.py" and "src/cart.ts" all have the stem "cart".
+function stem(path) {
+  return path
+    .split('/')
+    .pop()
+    .replace(/\.[^.]+$/, '')
+    .replace(/[._-](?:test|spec)s?$|^test_|(?:Tests?|Spec)$/, '')
+    .toLowerCase();
 }
 
 function addedIgnore(file, line, text) {

@@ -127,6 +127,8 @@ test('skipped tests', () => {
   assert.equal(one('describe.skip.each([1])("x", () => {', 'a.test.ts'), 'skipped-test');
   assert.equal(one("test.fixme('pays', async () => {", 'e2e/pay.spec.ts'), 'skipped-test');
   assert.equal(one('it.skipIf(isWindows)("x", () => {', 'a.test.ts'), null);
+  assert.equal(one('    skip "flaky"', 'spec/linker_spec.rb'), 'skipped-test');
+  assert.equal(one('    skip "needs admin" if Gem.win_platform?', 'spec/linker_spec.rb'), null);
   assert.equal(one("xit('adds', () => {", 'spec/cart_spec.js'), 'skipped-test');
   assert.equal(one('@pytest.mark.skip(reason="flaky")', 'tests/test_cart.py'), 'skipped-test');
   assert.equal(one('@pytest.mark.skipif(sys.platform == "win32", reason="x")', 'test_a.py'), null);
