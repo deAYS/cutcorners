@@ -11,7 +11,7 @@ export function isSupported(path) {
 }
 
 export function scanText(text, path) {
-  const empty = { findings: [], ignored: 0, ignoredLines: [], skipped: false };
+  const empty = { findings: [], ignores: [], ignored: 0, skipped: false };
   const ext = extOf(path);
   const style = styleFor(ext);
   if (!style) return empty;
@@ -22,30 +22,28 @@ export function scanText(text, path) {
   const parts = splitLines(lines, style);
   const file = { ext, isTest: isTestFile(path), isMock: isMockPath(path) };
   const findings = [];
-  const ignoredLines = [];
+  const ignores = [];
 
   for (let i = 0; i < lines.length; i++) {
     const ctx = { ...file, ...parts[i], raw: lines[i], next: nextNonBlank(parts, i) };
     const rule = RULES.find((r) => r.check(ctx));
     if (!rule) continue;
-    if (lines[i].includes(IGNORE) || (i > 0 && lines[i - 1].includes(IGNORE))) {
-      ignoredLines.push(i + 1);
-      continue;
-    }
-    findings.push({
+    const finding = {
       line: i + 1,
       rule: rule.id,
       severity: rule.severity,
       message: rule.message,
       text: lines[i].trim().slice(0, MAX_TEXT),
-    });
+    };
+    const ignored = lines[i].includes(IGNORE) || (i > 0 && lines[i - 1].includes(IGNORE));
+    (ignored ? ignores : findings).push(finding);
   }
-  return { findings, ignored: ignoredLines.length, ignoredLines, skipped: false };
+  return { findings, ignores, ignored: ignores.length, skipped: false };
 }
 
 function nextNonBlank(parts, i) {
   for (let j = i + 1; j < parts.length; j++) {
     if (parts[j].code.trim() !== '' || parts[j].comment.trim() !== '') return parts[j];
   }
-  return { code: '', comment: '' };
+  return { code: '', bare: '', comment: '' };
 }

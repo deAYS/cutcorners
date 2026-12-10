@@ -2,7 +2,7 @@ const TEST_DIR = /(^|\/)(test|tests|__tests__|spec|specs|e2e)\//;
 const TEST_NAME =
   /[._-](test|spec)s?\.[^/.]+$|(^|\/)test_[^/]+\.py$|(Test|Tests|Spec)\.(java|kt|kts|cs|scala|swift|groovy)$/;
 const MOCK_PATH =
-  /(^|\/)(__mocks__|mocks?|fixtures?|stubs?|fakes?|seeds?|stories|storybook|examples?|demos?|samples?)\/|\.(stories|mock|fixture)\.[^/.]+$|(^|\/)seed[^/]*$/i;
+  /(^|\/)(__mocks__|mocks?|fixtures?|stubs?|fakes?|seeds?|stories|storybook|examples?|demos?|samples?)\/|[._-](stories|mocks?|fakes?|stubs?|fixtures?)\.[^/.]+$|(^|\/)(mocks?|fakes?|stubs?)[._-][^/]*$|(^|\/)seed[^/]*$/i;
 
 export function extOf(path) {
   const base = path.slice(path.lastIndexOf('/') + 1);

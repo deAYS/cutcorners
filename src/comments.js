@@ -38,8 +38,10 @@ export function styleFor(ext) {
 
 const CHAR_LITERAL = /^'(?:\\.[^']*|[^\\'])'/;
 
-// Splits each line into its code and comment text. Strings are kept in `code`
-// so that comment markers inside them (URLs, "#") are not mistaken for comments.
+// Splits each line into `code` and `comment` text. Strings stay in `code` so
+// that comment markers inside them (URLs, "#") are not mistaken for comments.
+// `bare` is `code` with the inside of every string removed, for rules that
+// must not match code samples quoted in strings.
 // A Python triple-quoted string that starts a line is a docstring and counts as
 // a comment; one that follows code (x = """...""") is a string.
 export function splitLines(lines, style) {
@@ -47,6 +49,7 @@ export function splitLines(lines, style) {
   let open = null;
   return lines.map((line) => {
     let code = '';
+    let bare = '';
     let comment = '';
     let quote = null;
     let i = 0;
@@ -55,8 +58,12 @@ export function splitLines(lines, style) {
         const end = line.indexOf(open.close, i);
         const stop = end === -1 ? line.length : end + open.close.length;
         const text = line.slice(i, end === -1 ? line.length : end);
-        if (open.isComment) comment += text;
-        else code += line.slice(i, stop);
+        if (open.isComment) {
+          comment += text;
+        } else {
+          code += line.slice(i, stop);
+          if (end !== -1) bare += open.close;
+        }
         i = stop;
         if (end !== -1) open = null;
         continue;
@@ -69,14 +76,20 @@ export function splitLines(lines, style) {
           i += 2;
           continue;
         }
-        if (ch === quote) quote = null;
+        if (ch === quote) {
+          quote = null;
+          bare += ch;
+        }
         i++;
         continue;
       }
       if (style.triple && (line.startsWith('"""', i) || line.startsWith("'''", i))) {
         const close = line.slice(i, i + 3);
         const isComment = code.trim() === '';
-        if (!isComment) code += close;
+        if (!isComment) {
+          code += close;
+          bare += close;
+        }
         open = { close, isComment };
         i += 3;
         continue;
@@ -95,8 +108,9 @@ export function splitLines(lines, style) {
       const isLifetime = style.lifetimes && ch === "'" && !CHAR_LITERAL.test(line.slice(i));
       if ((ch === '"' || ch === "'" || ch === '`') && !isLifetime) quote = ch;
       code += ch;
+      bare += ch;
       i++;
     }
-    return { code, comment };
+    return { code, bare, comment };
   });
 }

@@ -44,6 +44,47 @@ test('placeholder stays quiet on ordinary documentation comments', () => {
   assert.equal(one('// In production this would actually call the API', 'src/a.ts'), 'placeholder');
 });
 
+test('placeholder stays quiet on comments seen in vscode, django and tokio', () => {
+  const quiet = [
+    ['// Subclasses must implement this to create their own format', 'src/a.ts'],
+    ['// Providers can implement this method and return partial results', 'src/a.ts'],
+    ['UNKNOWN = 65533, // UTF placeholder code', 'src/a.ts'],
+    ['// The icon is the placeholder until the thumbnail is ready', 'src/a.ts'],
+    ['// Find a matching mock response', 'src/a.ts'],
+    ['/** Simulated latency applied to all calls */', 'src/a.ts'],
+    ['// Browser stub implementation of the power service', 'src/a.ts'],
+    ["// Can't actually implement this in prod", 'src/a.ts'],
+    ['can_alter_geometry_field = False  # Not implemented', 'a.py'],
+    ['//! A mock implementation of the types in `latency`', 'src/metrics/latency_mock.rs'],
+  ];
+  for (const [line, path] of quiet) assert.equal(one(line, path), null, line);
+});
+
+test('placeholder still catches deferred work', () => {
+  const loud = [
+    ['// TODO: Implement this', 'src/a.ts'],
+    ['// implement me if the option is set', 'src/a.ts'],
+    ['    pass  # not implemented', 'a.py'],
+    ['  return null; // not implemented', 'src/a.ts'],
+    ['// Simulate API call', 'src/a.ts'],
+    ['// mock data for now', 'src/a.ts'],
+    ['return users; // using fake data', 'src/a.ts'],
+  ];
+  for (const [line, path] of loud) assert.equal(one(line, path), 'placeholder', line);
+});
+
+test('stubs in test files and mock folders are test doubles, not stubs', () => {
+  assert.equal(one("throw new Error('Not implemented in test');", 'src/a.test.ts'), null);
+  assert.equal(one('    let x: T = todo!();', 'tests/a.rs'), null);
+  assert.equal(one("throw new Error('not implemented');", 'src/__mocks__/api.ts'), null);
+});
+
+test('test rules ignore code inside string literals', () => {
+  assert.equal(one("  `suite('a', () => { test.skip('c', () => {}); })`,", 'a.test.ts'), null);
+  assert.equal(one("    '\\t\\tassert.ok(true);',", 'a.test.js'), null);
+  assert.equal(one('  code: "it.only(\'x\')",', 'a.test.js'), null);
+});
+
 test('python triple-quoted strings that do not start a line are strings', () => {
   const text =
     'PROMPT = """\nIf the feature is not implemented, say so.\nFor now, just return the text.\n"""';
@@ -59,7 +100,7 @@ test('rust lifetimes do not hide a trailing comment', () => {
 
 test('stub bodies across languages', () => {
   assert.equal(one('    todo!()', 'src/lib.rs'), 'stub');
-  assert.equal(one('    unimplemented!("later")', 'src/lib.rs'), 'stub');
+  assert.equal(one('    unimplemented!("later")', 'src/lib.rs'), 'not-implemented');
   assert.equal(one('fun f(): Int = TODO("later")', 'A.kt'), 'stub');
   assert.equal(one('throw new NotImplementedException();', 'A.cs'), 'stub');
   assert.equal(one("throw new Error('Not implemented');", 'src/a.ts'), 'stub');

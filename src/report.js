@@ -28,6 +28,16 @@ export function formatHuman(result, { color }) {
     );
   }
   if (out.length) out.push('');
+  if (result.ignores.length) {
+    out.push('Ignored with cutcorners-ignore:');
+    for (const f of result.ignores) out.push(`  ${f.file}:${f.line}  ${f.rule}  ${f.text}`);
+    out.push('');
+  }
+  if (result.skippedPaths.length) {
+    out.push('Skipped with cutcorners-ignore-file:');
+    for (const p of result.skippedPaths) out.push(`  ${p}`);
+    out.push('');
+  }
   out.push(summary(result));
   return `${out.join('\n')}\n`;
 }
@@ -92,6 +102,8 @@ export function formatJson(r, version) {
     ignored: r.ignored,
     hidden: r.hidden,
     findings: r.findings,
+    ignores: r.ignores,
+    skippedPaths: r.skippedPaths,
   };
   return `${JSON.stringify(doc, null, 2)}\n`;
 }

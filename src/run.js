@@ -16,6 +16,9 @@ import { isSupported, scanText } from './scan.js';
 
 const REMOVED_ASSERTS = DIFF_RULES.find((r) => r.id === 'removed-asserts');
 const DELETED_TEST = DIFF_RULES.find((r) => r.id === 'deleted-test');
+const ADDED_IGNORE = DIFF_RULES.find((r) => r.id === 'added-ignore');
+const IGNORE_MARKER = 'cutcorners-ignore';
+const IGNORE_FILE_NAME = '.cutcornersignore';
 
 function filterFor(cwd, repo, excludes) {
   return makeFilter({
@@ -34,19 +37,12 @@ export function runScan({ cwd, repo, paths, excludes }) {
     if (!isSupported(file) || !accept(keep(file), result)) continue;
     const text = readSource(resolve(cwd, file));
     if (text === null) continue;
-    const scanned = scanText(text, file);
-    if (scanned.skipped) {
-      result.skippedFiles++;
-      continue;
-    }
-    result.filesScanned++;
-    result.ignored += scanned.ignored;
-    for (const f of scanned.findings) result.findings.push({ file, ...f });
+    collect(result, file, scanText(text, file), () => true);
   }
   return sortFindings(result);
 }
 
-export function runDiff({ cwd, repo, paths, excludes, staged, base }) {
+export function runDiff({ cwd, repo, paths, excludes, staged, base, strict }) {
   const keep = filterFor(cwd, repo, excludes);
   const head = headSha(cwd);
   let baseInfo;
@@ -62,45 +58,79 @@ export function runDiff({ cwd, repo, paths, excludes, staged, base }) {
   }
 
   const result = emptyResult(staged ? 'staged' : 'diff', baseInfo);
+  const read = (file) => (staged ? stagedContent(cwd, file) : readSource(resolve(cwd, file)));
 
   for (const entry of entries) {
     const file = entry.path;
-    if (entry.binary || !isSupported(file) || !accept(keep(file), result)) continue;
-    if (entry.status === 'D') {
-      if (isTestFile(file)) {
+    if (entry.binary || entry.status === 'D') {
+      if (entry.status === 'D' && isTestFile(file) && isSupported(file) && keep(file) === 'keep') {
         result.findings.push(diffFinding(file, null, DELETED_TEST, DELETED_TEST.message, ''));
       }
       continue;
     }
-    const text = staged ? stagedContent(cwd, file) : readSource(resolve(cwd, file));
+    const isAdded = entry.added === 'all' ? () => true : (n) => entry.added.has(n);
+
+    if (strict && file.split('/').pop() === IGNORE_FILE_NAME) {
+      const text = read(file) ?? '';
+      text.split(/\r?\n/).forEach((line, i) => {
+        if (isAdded(i + 1) && line.trim() !== '' && !line.trim().startsWith('#')) {
+          result.findings.push(addedIgnore(file, i + 1, line));
+        }
+      });
+      continue;
+    }
+    if (!isSupported(file) || !accept(keep(file), result)) continue;
+    const text = read(file);
     if (text === null) continue;
 
-    const isAdded = entry.added === 'all' ? () => true : (n) => entry.added.has(n);
     const scanned = scanText(text, file);
-    if (scanned.skipped) result.skippedFiles++;
-    else result.filesScanned++;
-    result.ignored += scanned.ignoredLines.filter(isAdded).length;
-    for (const f of scanned.findings) if (isAdded(f.line)) result.findings.push({ file, ...f });
+    collect(result, file, scanned, isAdded);
 
+    const lines = text.split(/\r?\n/);
+    if (strict) {
+      lines.forEach((line, i) => {
+        if (isAdded(i + 1) && line.includes(IGNORE_MARKER)) {
+          result.findings.push(addedIgnore(file, i + 1, line));
+        }
+      });
+    }
     if (isTestFile(file) && entry.removed.length) {
-      const removed = entry.removed.filter((r) => isAssertion(r.text, file));
-      const lines = text.split(/\r?\n/);
-      const alwaysTrue = new Set(
-        scanned.findings.filter((f) => f.rule === 'fake-assert').map((f) => f.line),
-      );
-      const added = [...(entry.added === 'all' ? [] : entry.added)].filter(
-        (n) => !alwaysTrue.has(n) && isAssertion(lines[n - 1] ?? '', file),
-      ).length;
-      if (removed.length > added) {
-        const noun = removed.length === 1 ? 'line' : 'lines';
-        const message = `${removed.length} assertion ${noun} removed, ${added} added`;
-        result.findings.push(
-          diffFinding(file, removed[0].line, REMOVED_ASSERTS, message, removed[0].text.trim()),
-        );
-      }
+      const finding = removedAsserts(file, entry, lines, scanned);
+      if (finding) result.findings.push(finding);
     }
   }
   return sortFindings(result);
+}
+
+// Adds one file's scan to the result, keeping only lines that pass `isAdded`.
+function collect(result, file, scanned, isAdded) {
+  if (scanned.skipped) {
+    result.skippedPaths.push(file);
+    return;
+  }
+  result.filesScanned++;
+  for (const f of scanned.findings) if (isAdded(f.line)) result.findings.push({ file, ...f });
+  for (const f of scanned.ignores) if (isAdded(f.line)) result.ignores.push({ file, ...f });
+}
+
+// Flags a test file when the change removes more assertion lines than it adds.
+// Always-true assertions added in the same change do not count as added.
+function removedAsserts(file, entry, lines, scanned) {
+  const removed = entry.removed.filter((r) => isAssertion(r.text, file));
+  const alwaysTrue = new Set(
+    scanned.findings.filter((f) => f.rule === 'fake-assert').map((f) => f.line),
+  );
+  const added = [...(entry.added === 'all' ? [] : entry.added)].filter(
+    (n) => !alwaysTrue.has(n) && isAssertion(lines[n - 1] ?? '', file),
+  ).length;
+  if (removed.length <= added) return null;
+  const noun = removed.length === 1 ? 'line' : 'lines';
+  const message = `${removed.length} assertion ${noun} removed, ${added} added`;
+  return diffFinding(file, removed[0].line, REMOVED_ASSERTS, message, removed[0].text.trim());
+}
+
+function addedIgnore(file, line, text) {
+  return diffFinding(file, line, ADDED_IGNORE, ADDED_IGNORE.message, text.trim().slice(0, 160));
 }
 
 function emptyResult(mode, base) {
@@ -108,10 +138,10 @@ function emptyResult(mode, base) {
     mode,
     base,
     filesScanned: 0,
-    skippedFiles: 0,
     excludedFiles: 0,
     findings: [],
-    ignored: 0,
+    ignores: [],
+    skippedPaths: [],
   };
 }
 
@@ -124,9 +154,11 @@ function diffFinding(file, line, rule, message, text) {
   return { file, line, rule: rule.id, severity: rule.severity, message, text };
 }
 
+const byPosition = (a, b) =>
+  a.file === b.file ? (a.line ?? 0) - (b.line ?? 0) : a.file < b.file ? -1 : 1;
+
 function sortFindings(result) {
-  result.findings.sort((a, b) =>
-    a.file === b.file ? (a.line ?? 0) - (b.line ?? 0) : a.file < b.file ? -1 : 1,
-  );
+  result.findings.sort(byPosition);
+  result.ignores.sort(byPosition);
   return result;
 }

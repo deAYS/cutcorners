@@ -19,6 +19,7 @@ Usage
   cutcorners --staged         only staged changes (pre-commit hook)
 
 Options
+  --strict                    with --diff, --base or --staged: fail on ignores the change adds
   --level <high|medium|low>   lowest severity to report (default: medium)
   --exclude <glob>            skip matching paths; repeatable. Also read from .cutcornersignore
   --json                      JSON output for scripts and agents
@@ -50,16 +51,21 @@ export function main(argv, io) {
     if (missing !== undefined) throw new UsageError(`path not found: ${missing}`);
     const input = { cwd: io.cwd, repo, paths: opts.paths, excludes: opts.excludes };
     const result = diffMode
-      ? runDiff({ ...input, staged: opts.staged, base: opts.base })
+      ? runDiff({ ...input, staged: opts.staged, base: opts.base, strict: opts.strict })
       : runScan(input);
 
     const maxRank = SEVERITIES.indexOf(opts.level);
-    const shown = result.findings.filter((f) => SEVERITIES.indexOf(f.severity) <= maxRank);
+    const atLevel = (f) => SEVERITIES.indexOf(f.severity) <= maxRank;
+    const shown = result.findings.filter(atLevel);
+    const ignores = result.ignores.filter(atLevel);
     const counts = Object.fromEntries(SEVERITIES.map((s) => [s, 0]));
     for (const f of shown) counts[f.severity]++;
     const final = {
       ...result,
       findings: shown,
+      ignores,
+      ignored: ignores.length,
+      skippedFiles: result.skippedPaths.length,
       counts,
       level: opts.level,
       hidden: result.findings.length - shown.length,

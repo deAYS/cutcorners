@@ -10,6 +10,7 @@ export function parseArgs(argv) {
     json: false,
     diff: false,
     staged: false,
+    strict: false,
     base: null,
     color: null,
     help: false,
@@ -41,6 +42,9 @@ export function parseArgs(argv) {
         break;
       case '--staged':
         opts.staged = true;
+        break;
+      case '--strict':
+        opts.strict = true;
         break;
       case '--base':
         opts.base = value();
@@ -81,5 +85,8 @@ export function parseArgs(argv) {
     throw new UsageError('--staged cannot be combined with --diff or --base');
   }
   if (opts.base) opts.diff = true;
+  if (opts.strict && !opts.diff && !opts.staged) {
+    throw new UsageError('--strict needs --diff, --base or --staged');
+  }
   return opts;
 }

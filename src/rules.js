@@ -2,18 +2,22 @@
 
 const any = (regexps, text) => regexps.some((re) => re.test(text));
 
+// Patterns built on LEAD only match when the phrase opens the comment, so
+// "TODO: implement this" matches and "Subclasses must implement this" does not.
+const LEAD = String.raw`^\W*(?:(?:todo|fixme)\b\W*)?`;
+const lead = (body) => new RegExp(LEAD + body, 'i');
+
 const PLACEHOLDER = [
   /\bin a real(?:[- ]world)? (?:implementation|app|application|scenario|system|project|environment|setting|codebase|product|world)\b/i,
   /\bin (?:a )?production,? (?:you|we|this|it) (?:would|should|'d)\b/i,
-  /\bthis is (?:just )?(?:a|an) (?:simplified|placeholder|stub|mock|dummy|fake|temporary) (?:implementation|approach|solution)\b/i,
-  /\b(?:simplified|placeholder|stub|stubbed|dummy|fake|temporary) implementation\b/i,
-  /\bplaceholder (?:logic|code|data|until)\b/i,
+  /\b(?:simplified|placeholder|dummy|fake|temporary) implementation\b/i,
   /\breplace (?:this |it )?with (?:the |a |an |your )?(?:actual|real|proper)\b/i,
   /\bfor now,? (?:we(?:'ll| will)? |i(?:'ll| will)? |let's )?(?:just )?(?:return|hardcode|hard-code|mock|fake|skip|ignore|assume|pretend|simulate|stub)\b/i,
   /\b(?:would|should) (?:normally|typically|usually|actually) (?:call|fetch|query|send|use|connect|validate|check|verify|save|store|persist|hit|load|charge)\b/i,
-  // "Not implemented yet", "TODO: not implemented", but not "not implemented by Safari".
-  /^\W*(?:(?:todo|fixme)\W*)?not (?:yet )?implemented\b(?!\s+(?:by|in|on|for|natively)\b)/i,
-  /\bimplement (?:this|me|later)\b/i,
+  /\bnot yet implemented\b|\bnot implemented yet\b/i,
+  /^\W*(?:todo|fixme)\b\W*not implemented\b/i,
+  lead(String.raw`implement (?:this|me|later)\b`),
+  /\bimplement me\b/i,
   /\btodo\b\W{0,3}implement\b/i,
   /\b(?:hardcoded|hard-coded) (?:for now|for (?:the )?demo|for testing|temporarily)\b/i,
   /\bleft as an exercise\b/i,
@@ -21,9 +25,16 @@ const PLACEHOLDER = [
 ];
 // Normal wording in tests and mock servers, a tell anywhere else.
 const PLACEHOLDER_OUTSIDE_TESTS = [
-  /\b(?:mock|fake|dummy) (?:data|response|implementation|result|api)\b/i,
-  /\bsimulat(?:e|es|ed|ing) (?:the |a |an |some )?(?:api|network|request|call|delay|response|payment|database|db|server|backend|upload|download|latency|login|auth)\b/i,
+  lead(String.raw`(?:mock|fake|dummy) (?:data|response|result)s?\b`),
+  /\b(?:return(?:s|ing)?|use|using|with) (?:some )?(?:mock|fake|dummy) (?:data|response|result)s?\b/i,
+  lead(
+    String.raw`simulat(?:e|ing) (?:the |a |an |some )?(?:api|network|request|call|delay|response|payment|database|db|server|backend|upload|download|latency|login|auth)\b`,
+  ),
 ];
+// "pass  # not implemented" or "return null; // not implemented"
+const TRIVIAL_BODY =
+  /^\s*(?:pass|\.\.\.|return(?:\s+(?:null|None|nil|undefined|false|0|\[\]|\{\}|""|''))?\s*;?)\s*$/;
+const NOT_IMPLEMENTED_NOTE = /^\W*not implemented\W*$/i;
 
 const NOT_DONE = '(?:not (?:yet )?implemented|todo|unimplemented|implement me)';
 const STUB_ANY = [
@@ -33,7 +44,7 @@ const STUB_ANY = [
   new RegExp(`\\braise\\s+NotImplementedError\\(\\s*["']${NOT_DONE}`, 'i'),
 ];
 const STUB_BY_EXT = {
-  rs: [/\b(?:todo|unimplemented)!\s*\(/],
+  rs: [/\btodo!\s*\(/],
   kt: [/\bTODO\s*\(/],
   kts: [/\bTODO\s*\(/],
   cs: [/\bnew\s+NotImplementedException\b/],
@@ -120,8 +131,9 @@ const DEBUGGER_OTHER = [
 const TODO = /\b(?:TODO|FIXME|XXX|HACK)\b/;
 
 // Ordered by severity. A line reports only the first rule that matches.
-// Each check gets { code, comment, raw, next, ext, isTest, isMock }, where
-// `next` is the next non-blank line split the same way.
+// Each check gets { code, bare, comment, raw, next, ext, isTest, isMock }, where
+// `bare` is code without string contents and `next` is the next non-blank line
+// split the same way.
 export const RULES = [
   {
     id: 'placeholder',
@@ -131,6 +143,7 @@ export const RULES = [
     check: (c) =>
       c.comment !== '' &&
       (any(PLACEHOLDER, c.comment) ||
+        (TRIVIAL_BODY.test(c.code) && NOT_IMPLEMENTED_NOTE.test(c.comment)) ||
         (!c.isTest && !c.isMock && any(PLACEHOLDER_OUTSIDE_TESTS, c.comment))),
   },
   {
@@ -138,21 +151,23 @@ export const RULES = [
     severity: 'high',
     message: 'stub body',
     example: "throw new Error('Not implemented')",
-    check: (c) => any(STUB_ANY, c.code) || any(STUB_BY_EXT[c.ext] ?? [], c.code),
+    // Test doubles that throw "not implemented" are normal, so tests and mocks are skipped.
+    check: (c) =>
+      !c.isTest && !c.isMock && (any(STUB_ANY, c.code) || any(STUB_BY_EXT[c.ext] ?? [], c.code)),
   },
   {
     id: 'focused-test',
     severity: 'high',
     message: 'focused test; the rest of the suite will not run',
     example: "it.only('adds an item', ...)",
-    check: (c) => any(FOCUSED, c.code) || (c.isTest && any(FOCUSED_IN_TESTS, c.code)),
+    check: (c) => any(FOCUSED, c.bare) || (c.isTest && any(FOCUSED_IN_TESTS, c.bare)),
   },
   {
     id: 'fake-assert',
     severity: 'high',
     message: 'assertion that is always true',
     example: 'expect(true).toBe(true)',
-    check: (c) => c.isTest && any(FAKE_ASSERT, c.code),
+    check: (c) => c.isTest && any(FAKE_ASSERT, c.bare),
   },
   {
     id: 'skipped-test',
@@ -160,9 +175,9 @@ export const RULES = [
     message: 'skipped test',
     example: "it.skip('refunds', ...)",
     check: (c) =>
-      any(SKIPPED, c.code) ||
+      any(SKIPPED, c.bare) ||
       (c.isTest &&
-        (any(SKIPPED_IN_TESTS, c.code) || (c.ext === 'rb' && any(SKIPPED_RUBY, c.code)))),
+        (any(SKIPPED_IN_TESTS, c.bare) || (c.ext === 'rb' && any(SKIPPED_RUBY, c.bare)))),
   },
   {
     id: 'empty-catch',
@@ -170,9 +185,9 @@ export const RULES = [
     message: 'error swallowed',
     example: 'catch (e) {}',
     check: (c) =>
-      any(EMPTY_CATCH, c.code) ||
-      (any(OPENS_EMPTY_BLOCK, c.code) && /^\s*\}/.test(c.next.code)) ||
-      (OPENS_PY_EXCEPT.test(c.code) && /^\s*(?:pass|\.\.\.)\s*$/.test(c.next.code)),
+      any(EMPTY_CATCH, c.bare) ||
+      (any(OPENS_EMPTY_BLOCK, c.bare) && /^\s*\}/.test(c.next.bare)) ||
+      (OPENS_PY_EXCEPT.test(c.bare) && /^\s*(?:pass|\.\.\.)\s*$/.test(c.next.bare)),
   },
   {
     id: 'silenced-check',
@@ -184,9 +199,11 @@ export const RULES = [
   {
     id: 'not-implemented',
     severity: 'low',
-    message: 'raises NotImplementedError (fine for abstract methods)',
-    example: 'raise NotImplementedError',
-    check: (c) => /\braise\s+NotImplementedError\b/.test(c.code),
+    message: 'marked unsupported or abstract (often fine)',
+    example: 'raise NotImplementedError, unimplemented!()',
+    check: (c) =>
+      /\braise\s+NotImplementedError\b/.test(c.code) ||
+      (c.ext === 'rs' && /\bunimplemented!\s*\(/.test(c.code)),
   },
   {
     id: 'mock-data',
@@ -224,6 +241,12 @@ export const DIFF_RULES = [
     severity: 'high',
     message: 'test file deleted',
     example: 'git rm src/cart.test.ts',
+  },
+  {
+    id: 'added-ignore',
+    severity: 'high',
+    message: 'ignore added in this change (--strict)',
+    example: '// cutcorners-ignore, or a new line in .cutcornersignore',
   },
 ];
 

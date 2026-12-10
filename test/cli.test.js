@@ -261,6 +261,58 @@ test('ignored findings are counted in the summary', () => {
   assert.equal(json(d).data.ignored, 1);
 });
 
+test('every ignored finding and skipped file is listed', () => {
+  const d = tmp();
+  write(
+    d,
+    'src/a.ts',
+    "// In a real app, x  cutcorners-ignore\n// cutcorners-ignore: demo\nit.only('x')\n",
+  );
+  write(d, 'src/b.ts', "// cutcorners-ignore-file\nthrow new Error('TODO');\n");
+  const r = run(d);
+  assert.equal(r.code, 0);
+  assert.match(r.out, /Ignored with cutcorners-ignore:\n\s+src\/a\.ts:1\s+placeholder/);
+  assert.match(r.out, /src\/a\.ts:3\s+focused-test/);
+  assert.match(r.out, /Skipped with cutcorners-ignore-file:\n\s+src\/b\.ts/);
+  const { data } = json(d);
+  assert.deepEqual(
+    data.ignores.map((f) => [f.file, f.line, f.rule]),
+    [
+      ['src/a.ts', 1, 'placeholder'],
+      ['src/a.ts', 3, 'focused-test'],
+    ],
+  );
+  assert.deepEqual(data.skippedPaths, ['src/b.ts']);
+});
+
+test('--strict fails on ignores added in the diff', () => {
+  const d = repo();
+  write(d, 'src/a.ts', 'export const a = 1;\n');
+  write(d, '.cutcornersignore', 'gen/**\n');
+  commitAll(d);
+  write(d, 'src/a.ts', 'export const a = 1;\n// In a real app, x  cutcorners-ignore\n');
+  write(d, '.cutcornersignore', 'gen/**\n# hide this\nlib/**\n');
+
+  const loose = json(d, '--diff');
+  assert.equal(loose.code, 0);
+
+  const strict = json(d, '--diff', '--strict');
+  assert.equal(strict.code, 1);
+  assert.deepEqual(
+    strict.data.findings.map((f) => [f.file, f.line, f.rule]),
+    [
+      ['.cutcornersignore', 3, 'added-ignore'],
+      ['src/a.ts', 2, 'added-ignore'],
+    ],
+  );
+});
+
+test('--strict needs a diff mode', () => {
+  const r = run(tmp(), '--strict');
+  assert.equal(r.code, 2);
+  assert.match(r.err, /--strict needs --diff, --base or --staged/);
+});
+
 test('skipped and excluded files are counted', () => {
   const d = tmp();
   write(d, 'src/a.ts', "// cutcorners-ignore-file\nthrow new Error('TODO');\n");
